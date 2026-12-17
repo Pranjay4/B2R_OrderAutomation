@@ -109,7 +109,11 @@ export async function getProducts(): Promise<CatalogueData> {
   const now = Date.now();
   const products = (data ?? []).map((product) => ({
     ...product,
-    schemes: (product.schemes ?? []).filter((scheme: Scheme) => scheme.status === "published" && new Date(scheme.starts_at).getTime() <= now && (!scheme.expires_at || new Date(scheme.expires_at).getTime() > now))
+    // Newest first: submit_order_request prices an order with the most recently updated
+    // live scheme, so the catalogue (which shows schemes[0]) must pick the same one.
+    schemes: (product.schemes ?? [])
+      .filter((scheme: Scheme) => scheme.status === "published" && new Date(scheme.starts_at).getTime() <= now && (!scheme.expires_at || new Date(scheme.expires_at).getTime() > now))
+      .sort((a: Scheme, b: Scheme) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
   })) as Product[];
   return { products, isPreview: false };
 }

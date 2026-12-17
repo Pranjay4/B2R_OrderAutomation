@@ -24,6 +24,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { validateSlabs } from "@/lib/scheme-validation";
 import { AdminPayments } from "@/components/admin-payments";
+import { localDateInput, localDateTimeInput } from "@/lib/dates";
 import type { Order, Payment, Product, Scheme, SchemeType } from "@/lib/types";
 
 type View = "overview" | "orders" | "payments" | "products" | "schemes";
@@ -72,7 +73,7 @@ const newScheme = (): SchemeForm => ({
   free_quantity: "1",
   discount_percentage: "0",
   repeat_offer: true,
-  starts_at: new Date().toISOString().slice(0, 16),
+  starts_at: localDateTimeInput(),
   expires_at: "",
   notes: "",
 });
@@ -181,6 +182,7 @@ export default function AdminPage() {
   const [password, setPassword] = useState("");
   const [authed, setAuthed] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [signedInNotOwner, setSignedInNotOwner] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [schemes, setSchemes] = useState<Scheme[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -235,14 +237,29 @@ export default function AdminPage() {
 
   useEffect(() => {
     const supabase = getSupabase();
-    void withTimeout(supabase.auth.getSession(), "Checking your session").then(({ data }) => {
-      setAuthed(Boolean(data.session));
-    }).catch((caught) => {
-      setError(caught instanceof Error ? caught.message : "Unable to check your session.");
-    }).finally(() => setCheckingSession(false));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAuthed(Boolean(session));
-      setCheckingSession(false);
+    // Buyers also sign in (with their phone), so a session alone does not mean "owner".
+    // Only accounts listed in admin_users get the workspace.
+    const applySession = async (hasSession: boolean) => {
+      if (!hasSession) {
+        setAuthed(false);
+        setSignedInNotOwner(false);
+        return;
+      }
+      const { data: owner, error: ownerError } = await withTimeout(supabase.rpc("is_owner"), "Checking owner access");
+      if (ownerError) setError(ownerError.message);
+      setAuthed(owner === true);
+      setSignedInNotOwner(owner !== true);
+    };
+    void withTimeout(supabase.auth.getSession(), "Checking your session")
+      .then(({ data }) => applySession(Boolean(data.session)))
+      .catch((caught) => {
+        setError(caught instanceof Error ? caught.message : "Unable to check your session.");
+      }).finally(() => setCheckingSession(false));
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      // Token refreshes keep the same user; only re-check access when the user changes.
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        void applySession(Boolean(session)).finally(() => setCheckingSession(false));
+      }
     });
     return () => listener.subscription.unsubscribe();
   }, []);
@@ -268,6 +285,7 @@ export default function AdminPage() {
   const logout = async () => {
     await getSupabase().auth.signOut();
     setAuthed(false);
+    setSignedInNotOwner(false);
     setView("overview");
   };
 
@@ -328,7 +346,7 @@ export default function AdminPage() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `tradescheme-products-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.download = `tradescheme-products-${localDateInput()}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   };
@@ -479,7 +497,7 @@ export default function AdminPage() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `tradescheme-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.download = `tradescheme-orders-${localDateInput()}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   };
@@ -533,8 +551,10 @@ export default function AdminPage() {
       free_quantity: String(scheme.free_quantity),
       discount_percentage: String(scheme.discount_percentage),
       repeat_offer: scheme.repeat_offer,
-      starts_at: scheme.starts_at.slice(0, 16),
-      expires_at: scheme.expires_at?.slice(0, 16) ?? "",
+      // Stored in UTC; the form edits local time. Slicing the UTC string here used to shift
+      // the scheme 5½ hours earlier (in India) every time it was edited and saved.
+      starts_at: localDateTimeInput(scheme.starts_at),
+      expires_at: scheme.expires_at ? localDateTimeInput(scheme.expires_at) : "",
       notes: scheme.notes ?? "",
     });
     setSlabForms((scheme.scheme_slabs ?? []).map((slab) => ({
@@ -548,6 +568,22 @@ export default function AdminPage() {
 
   if (checkingSession) {
     return <main className="flex min-h-screen items-center justify-center bg-paper p-5"><div className="text-center"><RefreshCw className="mx-auto animate-spin text-mint" /><p className="mt-3 text-sm font-bold text-slate-600">Checking your session...</p>{error && <p role="alert" className="mt-3 max-w-sm text-sm text-red-700">{error}</p>}</div></main>;
+  }
+
+  if (signedInNotOwner) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-paper p-5">
+        <div className="card w-full max-w-md p-8">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-navy text-white"><LockKeyhole /></div>
+          <h1 className="mt-5 text-2xl font-black">This account is not the owner</h1>
+          <p className="mt-2 text-sm text-slate-500">You are signed in as a buyer. Your orders and payments are in My orders. To manage the catalogue, sign out and sign in with the owner email.</p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a href="/account" className="rounded-xl bg-navy px-4 py-3 text-sm font-bold text-white">Go to My orders</a>
+            <button type="button" onClick={logout} className="rounded-xl border border-line px-4 py-3 text-sm font-bold text-navy">Sign out</button>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   if (!authed) {

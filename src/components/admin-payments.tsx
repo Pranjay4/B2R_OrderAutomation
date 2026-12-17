@@ -5,6 +5,7 @@ import { RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { RecordPaymentForm } from "@/components/record-payment-form";
 import { METHOD_LABELS, STATUS_LABELS, balanceTone, formatDate, rupees } from "@/lib/payments";
+import { localDateInDays, localDateInput } from "@/lib/dates";
 import type { OrderBalance, Payment } from "@/lib/types";
 
 type Action =
@@ -146,21 +147,21 @@ export function AdminPayments({ onMessage, onChanged }: Props) {
           <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={showPaid} onChange={(event) => setShowPaid(event.target.checked)} /> Show fully paid orders</label>
         </div>
         <table className="mt-3 w-full min-w-[860px] text-left text-sm">
-          <thead><tr className="border-b border-line text-xs uppercase tracking-wide text-slate-500"><th className="pb-3">Order</th><th className="pb-3">Buyer</th><th className="pb-3 text-right">Total</th><th className="pb-3 text-right">Confirmed</th><th className="pb-3 text-right">Waiting</th><th className="pb-3 text-right">Owed</th><th className="pb-3">Credit</th><th className="pb-3">Action</th></tr></thead>
+          <thead><tr className="border-b border-line text-xs uppercase tracking-wide text-slate-500"><th className="whitespace-nowrap px-2 pb-3">Order</th><th className="whitespace-nowrap px-2 pb-3">Buyer</th><th className="whitespace-nowrap px-2 pb-3 text-right">Total</th><th className="whitespace-nowrap px-2 pb-3 text-right">Confirmed</th><th className="whitespace-nowrap px-2 pb-3 text-right">Waiting</th><th className="whitespace-nowrap px-2 pb-3 text-right">Owed</th><th className="whitespace-nowrap px-2 pb-3">Credit</th><th className="whitespace-nowrap px-2 pb-3">Action</th></tr></thead>
           <tbody>
             {visibleBalances.map((row) => {
               const tone = balanceTone(row);
               const canRecord = Number(row.amount_due) - Number(row.pending_amount);
               return [
                 <tr key={row.order_id} className="border-b border-line last:border-0 align-top">
-                  <td className="py-3"><p className="font-bold">{row.order_number}</p><p className="text-xs text-slate-500">{formatDate(row.created_at)} · {row.order_status}</p></td>
-                  <td className="py-3">{row.customer_name}{!row.customer_id && <p className="text-xs text-slate-400">not signed in</p>}</td>
-                  <td className="py-3 text-right">{rupees(row.order_total)}</td>
-                  <td className="py-3 text-right text-emerald-700">{rupees(row.confirmed_amount)}</td>
-                  <td className="py-3 text-right text-amber-700">{rupees(row.pending_amount)}</td>
-                  <td className="py-3 text-right font-black">{rupees(row.amount_due)} <span className={`ml-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold ${tone.className}`}>{tone.label}</span></td>
-                  <td className="py-3 text-xs">{row.credit_due_date ? <>Pay by <strong className={row.is_overdue ? "text-red-700" : ""}>{formatDate(row.credit_due_date)}</strong></> : "—"}</td>
-                  <td className="py-3">
+                  <td className="px-2 py-3"><p className="font-bold">{row.order_number}</p><p className="text-xs text-slate-500">{formatDate(row.created_at)} · {row.order_status}</p></td>
+                  <td className="px-2 py-3">{row.customer_name}{!row.customer_id && <p className="text-xs text-slate-400">not signed in</p>}</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right">{rupees(row.order_total)}</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right text-emerald-700">{rupees(row.confirmed_amount)}</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right text-amber-700">{rupees(row.pending_amount)}</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right font-black">{rupees(row.amount_due)} <span className={`ml-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold ${tone.className}`}>{tone.label}</span></td>
+                  <td className="px-2 py-3 text-xs">{row.credit_due_date ? <>Pay by <strong className={row.is_overdue ? "text-red-700" : ""}>{formatDate(row.credit_due_date)}</strong></> : "—"}</td>
+                  <td className="px-2 py-3">
                     {row.order_status !== "rejected" && Number(row.amount_due) > 0 && (
                       <div className="flex flex-wrap gap-2">
                         {canRecord > 0 && <button type="button" onClick={() => setAction({ kind: "record", orderId: row.order_id })} className={`${smallButton} bg-navy text-white`}>Record payment</button>}
@@ -185,17 +186,17 @@ export function AdminPayments({ onMessage, onChanged }: Props) {
       <div className="card mt-6 overflow-x-auto p-5">
         <h2 className="text-lg font-black">All payments</h2>
         <table className="mt-3 w-full min-w-[760px] text-left text-sm">
-          <thead><tr className="border-b border-line text-xs uppercase tracking-wide text-slate-500"><th className="pb-3">Date</th><th className="pb-3">Order</th><th className="pb-3">Method</th><th className="pb-3 text-right">Claimed</th><th className="pb-3 text-right">Counted</th><th className="pb-3">Status</th><th className="pb-3">Entered by</th></tr></thead>
+          <thead><tr className="border-b border-line text-xs uppercase tracking-wide text-slate-500"><th className="whitespace-nowrap px-2 pb-3">Date</th><th className="whitespace-nowrap px-2 pb-3">Order</th><th className="whitespace-nowrap px-2 pb-3">Method</th><th className="whitespace-nowrap px-2 pb-3 text-right">Claimed</th><th className="whitespace-nowrap px-2 pb-3 text-right">Counted</th><th className="whitespace-nowrap px-2 pb-3">Status</th><th className="whitespace-nowrap px-2 pb-3">Entered by</th></tr></thead>
           <tbody>
             {payments.map((payment) => (
               <tr key={payment.id} className="border-b border-line last:border-0">
-                <td className="py-3">{formatDate(payment.submitted_at)}</td>
-                <td className="py-3 font-bold">{orderNumber(payment.order_id)}</td>
-                <td className="py-3">{METHOD_LABELS[payment.method]}</td>
-                <td className="py-3 text-right">{rupees(payment.claimed_amount)}</td>
-                <td className="py-3 text-right">{payment.status === "verified" ? rupees(payment.acknowledged_amount) : "—"}</td>
-                <td className="py-3"><span className={`rounded-md px-2 py-1 text-xs font-bold ${STATUS_LABELS[payment.status].className}`}>{STATUS_LABELS[payment.status].label}</span></td>
-                <td className="py-3">{payment.submitted_by === "retailer" ? "Buyer" : "You"}</td>
+                <td className="px-2 py-3">{formatDate(payment.submitted_at)}</td>
+                <td className="px-2 py-3 font-bold">{orderNumber(payment.order_id)}</td>
+                <td className="px-2 py-3">{METHOD_LABELS[payment.method]}</td>
+                <td className="whitespace-nowrap px-2 py-3 text-right">{rupees(payment.claimed_amount)}</td>
+                <td className="whitespace-nowrap px-2 py-3 text-right">{payment.status === "verified" ? rupees(payment.acknowledged_amount) : "—"}</td>
+                <td className="px-2 py-3"><span className={`rounded-md px-2 py-1 text-xs font-bold ${STATUS_LABELS[payment.status].className}`}>{STATUS_LABELS[payment.status].label}</span></td>
+                <td className="px-2 py-3">{payment.submitted_by === "retailer" ? "Buyer" : "You"}</td>
               </tr>
             ))}
           </tbody>
@@ -233,13 +234,13 @@ function ResolveForm({ busy, suggested, onSubmit, onCancel }: { busy: boolean; s
 }
 
 function CreditForm({ busy, amount, onSubmit, onCancel }: { busy: boolean; amount: number; onSubmit: (dueDate: string, note: string) => Promise<unknown>; onCancel: () => void }) {
-  const inTwoWeeks = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const inTwoWeeks = localDateInDays(14);
   const [dueDate, setDueDate] = useState(inTwoWeeks);
   const [note, setNote] = useState("");
   const submit = (event: FormEvent) => { event.preventDefault(); void onSubmit(dueDate, note); };
   return (
     <form onSubmit={submit} className="grid gap-3 rounded-xl bg-paper p-3 sm:grid-cols-[1fr_2fr_auto]">
-      <label className="text-xs font-semibold">Credit of {rupees(amount)} — pay by<input required type="date" min={new Date().toISOString().slice(0, 10)} value={dueDate} onChange={(event) => setDueDate(event.target.value)} className={inputClass} /></label>
+      <label className="text-xs font-semibold">Credit of {rupees(amount)} — pay by<input required type="date" min={localDateInput()} value={dueDate} onChange={(event) => setDueDate(event.target.value)} className={inputClass} /></label>
       <label className="text-xs font-semibold">Note (optional)<input maxLength={1000} placeholder="e.g. 15-day credit, regular customer" value={note} onChange={(event) => setNote(event.target.value)} className={inputClass} /></label>
       <div className="flex items-end gap-2"><button type="submit" disabled={busy} className={`${smallButton} bg-navy text-white`}>Give credit</button><button type="button" onClick={onCancel} className={`${smallButton} border border-line`}>Cancel</button></div>
     </form>

@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { RECORDABLE_METHODS, type RecordableMethod } from "@/lib/types";
 import { METHOD_LABELS, rupees } from "@/lib/payments";
+import { localDateInput } from "@/lib/dates";
 
 export type RecordPaymentValues = {
   p_method: RecordableMethod;
@@ -25,7 +26,7 @@ type Props = {
   onCancel: () => void;
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDateInput();
 const inputClass = "w-full rounded-xl border border-line px-3 py-2.5 outline-none focus:border-navy";
 
 export function RecordPaymentForm({ maxAmount, side, onSubmit, onCancel }: Props) {
