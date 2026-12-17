@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDownUp, Calculator, Filter, Minus, Plus, Search, ShieldCheck, ShoppingBasket, Sparkles, X } from "lucide-react";
 import { calculateScheme } from "@/lib/calculator";
 import { createClient } from "@/lib/supabase/client";
+import { ProductImage } from "@/components/product-image";
 import type { OrderLine, Product } from "@/lib/types";
 
 const formatDate = (value: string) => new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(value));
@@ -16,7 +17,7 @@ function ProductCard({ product, onOpen, onAdd, canOrder }: { product: Product; o
   const setSafeQuantity = (value: number) => setQuantity(Math.min(1_000_000, Math.max(1, Math.floor(Number.isFinite(value) ? value : 1))));
   return <article className="card overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg">
     <div className="relative flex h-48 items-center justify-center bg-slate-50 p-5">
-      {product.image_url ? <img src={product.image_url} alt={product.name} className="h-full max-w-full object-contain" /> : <div className="flex h-24 w-24 items-center justify-center rounded-full bg-white text-3xl font-bold text-navy shadow-sm">{product.brand.slice(0, 1)}</div>}
+      <ProductImage src={product.image_url} alt={product.name} letter={product.brand || product.name} imageClassName="h-full max-w-full object-contain" fallbackClassName="flex h-24 w-24 items-center justify-center rounded-full bg-white text-3xl font-bold text-navy shadow-sm" />
       {scheme && <span className="absolute left-3 top-3 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700">Active scheme</span>}
     </div>
     <div className="p-5">

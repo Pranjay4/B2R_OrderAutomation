@@ -158,7 +158,7 @@ Do not begin Phase 2B until these owner-authenticated checks pass.
 
 ## Phase 3B: Buyer accounts and per-order payment ledger
 
-**Status:** Implemented and tested against a local Postgres. Not yet applied to Supabase.
+**Status:** Implemented, tested end to end on a local Supabase stack, and applied to the live project (OrderSKU) on 18 Dec 2026 (migrations 007, 008, 009, 010). One step left for you: connect an SMS provider (see "How to apply" step 3). Until then buyers cannot sign in on the live site; everything else works.
 
 ### What it does
 
@@ -180,13 +180,28 @@ Do not begin Phase 2B until these owner-authenticated checks pass.
 
 ### How to apply in Supabase
 
-1. Make sure `.env.local` points at the right project (the URL in it on 18 Dec 2026 did not resolve).
-2. In the SQL editor run, in order: `007_payment_tracking.sql`, `008_fix_order_access_token.sql`, `009_customer_ledger.sql`. All three are safe to run again if you are not sure whether they ran before. Paste each **whole file** and run it in one go.
-3. Authentication → Providers → Phone: enable it and connect an SMS provider (Twilio, MessageBird, Vonage or Textlocal). For testing without SMS, add a test phone number with a fixed OTP in the same screen.
-4. Sign in at `/account` with a test phone, place an order from the catalogue, record a payment, then confirm it in `/admin` → Payments & Collections.
+1. ~~Run 007, 008, 009, 010 in the SQL editor.~~ **Done on 18 Dec 2026.** All four are safe to run again. Any new database (a fresh project) needs 001–010 in order.
+2. **Still to do (needs your Twilio account):** Authentication → Sign In / Providers → Phone. Turn it on, pick Twilio, paste your Account SID, Auth Token and Message Service SID, save. To test without paying for SMS, add a test number in the same screen, for example `919999900001=123456`, then sign in at `/account` with 99999 00001 and code 123456.
+3. Sign in at `/account`, place an order from the catalogue, record a payment, then confirm it in `/admin` → Payments & Collections.
 
 ### Tests
 
-- `bash supabase/tests/local/run.sh` (needs Docker): runs all migrations on a throwaway Postgres, re-runs 007–009, then 50+ checks covering buyer/seller/anonymous access, amount limits, cheques, disputes, credit and the old bugs. **Result: all passed.**
-- `npx tsc --noEmit` and `npm run build`: passed.
-- Not tested: real SMS OTP and the screens against a live Supabase project (the configured project is unreachable).
+- **Local Supabase stack** (real Auth + API, nothing touches the live project). Needs Docker.
+  ```bash
+  SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN=local-placeholder npx supabase start -x realtime,imgproxy,edge-runtime,logflare,vector,supavisor,studio,postgres-meta
+  node scripts/local/seed.mjs     # test owner, 4 products, 3 schemes
+  node scripts/local/e2e.mjs      # 54 checks: buyer, seller, privacy, cheques, disputes, credit, timezone
+  ```
+  Then start "next-dev-local-supabase" from `.claude/launch.json` (port 3100) to click through the app against it. Test logins (local only): owner `owner@tradescheme.test` / `local-owner-test-only`; buyers 99999 00001 and 99999 00002, code `123456`. Stop with `npx supabase stop`.
+- `bash supabase/tests/local/run.sh`: plain-Postgres SQL test, re-runs 007–010. **All passed.**
+- **Clicked through in the browser** (local stack): buyer phone sign-in, order linked to account, form pre-filled, "I paid ₹300 by UPI", withdraw; owner confirms, disputes, settles, gives credit, records cash; order status change; add product; create + publish a scheme. Live site (read-only): catalogue, product page, sign-in screens.
+- `npx tsc --noEmit`, `npm run build`: passed.
+
+### Bugs found and fixed during testing (18 Dec 2026)
+
+- A buyer signed in with their phone could open the owner workspace at `/admin` (data stayed protected by the database, but the screen showed). Now shows "This account is not the owner".
+- **Timezone:** the payment form and the database used UTC. Between midnight and 5:30 am in India, "today" was yesterday and a payment dated today was rejected. Editing a scheme also moved its start/end 5½ hours earlier on each save. Fixed in `src/lib/dates.ts` and migration `010_business_timezone.sql`.
+- Every product page (`/products/...`) crashed with a server error (HTTP 500).
+- A broken product image link showed a broken-image icon; it now shows the brand letter.
+- With several live schemes on one product the catalogue could show a different offer than the one used to price the order.
+- Order form now fills in a signed-in buyer's details; seller payment tables had cramped columns.
