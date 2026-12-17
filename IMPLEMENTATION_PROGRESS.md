@@ -135,3 +135,58 @@ Code implementation and local build validation are complete, but Phase 1 is not 
 5. Change a slab scheme to another type and confirm old slab rows are removed.
 
 Do not begin Phase 2B until these owner-authenticated checks pass.
+
+## Phase 3: Payment tracking foundation
+
+**Status:** Implemented in code; migration `007_payment_tracking.sql` requires controlled Supabase application and verification.
+
+- Added normalized payment records for UPI, cash, bank transfer, credit, payment-on-delivery and cheque workflows.
+- Added two-party acknowledgement states, immutable audit events, disputes, credit obligations, notifications and duplicate-reference flags.
+- Added a private `payment-evidence` bucket with server-side MIME and size validation.
+- Added one-time order access tokens so anonymous order submitters can later identify their order without exposing financial data by order number or phone alone.
+- Added retailer claim and owner acknowledgement APIs plus cheque status transitions that reverse bounced cheques without deleting the original record.
+- Added Payments & Collections to the owner workspace with verified, pending and disputed totals.
+
+### Phase 3 manual verification gate
+
+1. Apply `007_payment_tracking.sql` only after migrations `001` through `006`.
+2. Verify the private bucket has no public read policy.
+3. Submit an order and retain the returned access token; confirm a token can create only a payment claim for its order.
+4. Confirm a mismatched acknowledgement creates a dispute and never contributes to verified collections.
+5. Confirm a cheque cannot be verified before `cleared`, and a bounced cheque becomes `reversed` while preserving its audit history.
+6. Exercise owner and unauthenticated access checks in a non-production Supabase project before production rollout.
+
+## Phase 3B: Buyer accounts and per-order payment ledger
+
+**Status:** Implemented and tested against a local Postgres. Not yet applied to Supabase.
+
+### What it does
+
+- Buyers sign in at `/account` with their phone number (Supabase SMS OTP). Orders they place while signed in are linked to them automatically.
+- For each order the buyer sees the total, what the seller has confirmed, what is waiting, what they still owe, and any credit due date.
+- The buyer records "I paid ₹X" by cash, UPI, bank transfer or cheque. It stays **waiting** until the seller confirms it. Buyers can withdraw a waiting claim entered by mistake.
+- The seller (Payments & Collections tab) confirms payments, disputes them ("not received" / "different amount"), settles disputes, moves cheques through received → deposited → cleared / bounced, records payments they received directly, and gives an order credit with a due date. Overdue credit is highlighted.
+- Only confirmed payments reduce what is owed. A payment can't exceed what is still due on the order.
+
+### SQL changes
+
+- `007_payment_tracking.sql` rewritten so it can be run again safely, with these fixes:
+  - `verify_payment` inserted a non-existent `order_id` column into `payment_disputes` (crashed on any amount mismatch).
+  - `submit_retailer_payment_claim` could not find `digest()` on Supabase (`extensions` schema missing from `search_path`).
+  - `order_payment_summary` view ignored row security and exposed every order's totals; it is dropped.
+  - Owner-only functions were still executable by `anon` (Supabase grants functions to `anon` by default).
+- `009_customer_ledger.sql` (new): `customers` table, `orders.customer_id` + auto-link trigger, buyer read policies, `order_balances` view (`security_invoker`), and the functions `record_buyer_payment`, `cancel_my_payment`, `record_seller_payment`, `dispute_payment`, `resolve_payment_dispute`, `set_order_credit`, `save_my_customer_profile`, `ensure_customer`.
+- Each payment action is one database function, so the payment, audit log entry and notification are saved together or not at all.
+
+### How to apply in Supabase
+
+1. Make sure `.env.local` points at the right project (the URL in it on 18 Dec 2026 did not resolve).
+2. In the SQL editor run, in order: `007_payment_tracking.sql`, `008_fix_order_access_token.sql`, `009_customer_ledger.sql`. All three are safe to run again if you are not sure whether they ran before. Paste each **whole file** and run it in one go.
+3. Authentication → Providers → Phone: enable it and connect an SMS provider (Twilio, MessageBird, Vonage or Textlocal). For testing without SMS, add a test phone number with a fixed OTP in the same screen.
+4. Sign in at `/account` with a test phone, place an order from the catalogue, record a payment, then confirm it in `/admin` → Payments & Collections.
+
+### Tests
+
+- `bash supabase/tests/local/run.sh` (needs Docker): runs all migrations on a throwaway Postgres, re-runs 007–009, then 50+ checks covering buyer/seller/anonymous access, amount limits, cheques, disputes, credit and the old bugs. **Result: all passed.**
+- `npx tsc --noEmit` and `npm run build`: passed.
+- Not tested: real SMS OTP and the screens against a live Supabase project (the configured project is unreachable).

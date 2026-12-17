@@ -32,7 +32,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
     const result = Array.isArray(data) ? data[0] : data;
-    return NextResponse.json({ order_id: result.order_id, order_number: result.order_number });
+    const { data: accessToken, error: tokenError } = await supabase.rpc("issue_order_access_token", {
+      p_order_id: result.order_id,
+      p_idempotency_key: body.idempotency_key,
+    });
+    if (tokenError) {
+      console.error("Order access token issuance failed:", tokenError);
+      return NextResponse.json({ error: "Order was created, but secure access could not be established. Please retry the order once." }, { status: 500 });
+    }
+    return NextResponse.json({ order_id: result.order_id, order_number: result.order_number, access_token: accessToken });
   } catch (caught) {
     if (caught instanceof z.ZodError) {
       return NextResponse.json({ error: "Please check the order details and try again." }, { status: 400 });
